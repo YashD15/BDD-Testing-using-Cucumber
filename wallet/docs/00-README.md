@@ -1,8 +1,8 @@
 # 💳 Digital Wallet API
 
-A RESTful Digital Wallet API built using **Java, Spring Boot, Gradle, H2 Database, and Cucumber BDD**.
+A RESTful Digital Wallet API built using **Java 23, Spring Boot, Gradle, H2 Database, and Cucumber BDD**.
 
-This project is a hands-on learning journey into backend development and Behaviour-Driven Development (BDD). It implements wallet management, deposits, withdrawals, transaction history, validation, and automated testing.
+This project is a hands-on learning journey into backend development and Behaviour-Driven Development (BDD). It implements wallet management, deposits, withdrawals, money transfers, transaction history, validation, soft deletion, and automated testing.
 
 The primary focus is on using **Cucumber BDD** to describe expected application behaviour in readable language and verify that the implementation behaves correctly.
 
@@ -13,20 +13,21 @@ The primary focus is on using **Cucumber BDD** to describe expected application 
 - Learn REST API development using Spring Boot.
 - Understand layered architecture, DTOs, repositories, services, and controllers.
 - Implement wallet operations with validation and error handling.
-- Work with a file-based H2 database.
+- Work with a persistent, file-based H2 database.
 - Learn Behaviour-Driven Development using Cucumber and Gherkin.
-- Write readable, maintainable automated tests for successful and unsuccessful transactions.
-- Understand how BDD complements unit and controller tests.
+- Write maintainable unit, controller, integration, and BDD tests.
+- Understand transactional operations and rollback behaviour.
 
 ## ✨ Features
 
 ### Wallet Management
 - Create a wallet for a user.
 - Prevent duplicate active wallets for the same user.
-- Retrieve a wallet using its user ID.
+- Retrieve wallet details using a user ID.
 - Initialize wallets with a zero balance.
-- Support INR currency in the current implementation.
-- Validate wallet creation requests.
+- Support INR currency.
+- Soft-delete wallets instead of physically removing records.
+- Preserve wallet records and transaction history after deletion.
 
 ### Wallet Transactions
 - Deposit money into a wallet.
@@ -34,16 +35,36 @@ The primary focus is on using **Cucumber BDD** to describe expected application 
 - Reject withdrawals when funds are insufficient.
 - Update wallet balances after successful transactions.
 - Record transaction details, including transaction type and resulting balance.
-- Retrieve transaction history.
+- Retrieve paginated transaction history.
+- Display the newest transactions first.
 - Reject zero and negative transaction amounts.
-- Ensure failed withdrawals do not change the balance or create successful debit records.
+- Prevent transactions against deleted wallets.
+
+### Money Transfers
+- Transfer money between two wallets.
+- Debit the sender and credit the receiver.
+- Validate sender and receiver wallets.
+- Prevent transfers to the same user.
+- Reject transfers when the sender has insufficient funds.
+- Maintain transfer history.
+- Support transfer history filtering and pagination.
+- Ensure failed transfers do not leave partial balance updates or transaction records.
+- Use transactional rollback to maintain data consistency.
+
+### Error Handling and Health Checks
+- Centralized exception handling.
+- Structured API error responses.
+- Appropriate HTTP status codes for validation, missing resources, and business conflicts.
+- Application health endpoint.
+- Database connectivity health endpoint.
 
 ### Automated Testing
-- Unit tests for wallet and transaction services.
+- Unit tests for wallet, transaction, and transfer services.
 - Controller tests for HTTP responses and request validation.
-- Cucumber BDD scenarios for wallet transaction behaviour.
+- Integration tests for database transaction rollback.
+- Cucumber BDD scenarios for wallet, transaction, transfer, and soft-deletion behaviour.
 - Scenario Outlines for testing multiple input values.
-- Coverage for invalid amounts, insufficient funds, missing wallets, duplicate wallets, and unsupported currencies.
+- Coverage for successful and unsuccessful operations.
 
 ---
 
@@ -51,7 +72,7 @@ The primary focus is on using **Cucumber BDD** to describe expected application 
 
 | Technology | Purpose |
 |---|---|
-| Java | Programming language |
+| Java 23 | Programming language |
 | Spring Boot | Backend application framework |
 | Spring Web MVC | REST API development |
 | Spring Data JPA | Database persistence |
@@ -78,7 +99,7 @@ For example:
 
 > Given a wallet has ₹500, when the user deposits ₹200, then the wallet balance should become ₹700.
 
-This example describes the expected behaviour without requiring knowledge of the Java implementation.
+This example describes expected behaviour without requiring knowledge of the Java implementation.
 
 ### What is Cucumber?
 
@@ -107,7 +128,7 @@ Cucumber Test Runner
 Java Step Definitions
         |
         v
-Wallet / Transaction Service
+Wallet / Transaction / Transfer Services
         |
         v
 Repositories and H2 Test Database
@@ -116,24 +137,7 @@ Repositories and H2 Test Database
 Assertions verify expected behaviour
 ```
 
-For example, the Gherkin step:
-
-```gherkin
-When the user deposits 200.00 INR
-```
-
-is connected to a Java step definition:
-
-```java
-@When("the user deposits {double} INR")
-public void theUserDeposits(double amount) {
-    executeTransaction(TransactionType.CREDIT, amount);
-}
-```
-
-The step definition calls the transaction service, and subsequent assertions verify the resulting balance or transaction history.
-
-The current Cucumber scenarios exercise the service layer against the test database rather than sending HTTP requests through the controllers.
+The Cucumber scenarios exercise the service layer against the test database rather than sending HTTP requests through the controllers.
 
 ---
 
@@ -145,68 +149,55 @@ Financial operations must behave correctly in both success and failure cases. BD
 |---|---|
 | Deposit money | Balance increases by the deposited amount. |
 | Withdraw money | Balance decreases by the withdrawn amount. |
-| Insufficient funds | Withdrawal is rejected and the balance remains unchanged. |
+| Insufficient funds | Operation is rejected without changing the balance. |
 | Invalid amount | Zero and negative transaction amounts are rejected. |
 | Transaction history | Successful transactions can be retrieved. |
-| Failed withdrawal | No successful debit transaction is recorded. |
-| Missing wallet | A transaction is rejected when the wallet does not exist. |
-| Duplicate wallet | A second active wallet for the same user is rejected. |
+| Money transfer | Sender is debited and receiver is credited. |
+| Failed transfer | No partial transfer changes remain. |
+| Missing wallet | Operation is rejected when the wallet does not exist. |
+| Duplicate wallet | A second active wallet is rejected. |
 | Unsupported currency | Wallet creation with a currency other than INR is rejected. |
-| Multiple transactions | Consecutive operations produce the expected final balance. |
-| History ordering | The newest transaction appears first. |
+| Soft deletion | Deleted wallets cannot be used for new operations. |
 | Scenario Outline | Multiple amounts are tested using one reusable scenario template. |
 
 ### BDD versus unit testing
 
 BDD complements other types of automated tests.
 
-- **Unit tests** verify individual pieces of logic.
+- **Unit tests** verify individual pieces of application logic.
 - **Controller tests** verify HTTP request handling and responses.
+- **Integration tests** verify interactions with the Spring application context and database.
 - **Cucumber BDD tests** describe and verify application behaviour using readable scenarios.
 
-Using all three approaches provides broader coverage than relying on any single testing technique.
+Using these approaches together provides broader test coverage.
 
 ---
 
-## 📝 Example Gherkin Scenarios
+## 🗄️ Database Configuration
 
-### Successful deposit
+The application uses a file-based H2 database for persistent local data.
 
-```gherkin
-Scenario: Deposit money into a wallet
-  Given a wallet exists with a balance of 500.00 INR
-  When the user deposits 200.00 INR
-  Then the wallet balance should be 700.00 INR
+- Database location: `database/`
+- Database type: H2
+- Test database: Separate in-memory H2 database
+- Schema management: Hibernate
+
+The test database is isolated from the application's persistent database, preventing automated tests from modifying application data.
+
+The H2 console is available at:
+
+```text
+http://localhost:8080/h2-console
 ```
 
-### Reject insufficient funds
+---
 
-```gherkin
-Scenario: Reject withdrawal when balance is insufficient
-  Given a wallet exists with a balance of 500.00 INR
-  When the user withdraws 800.00 INR
-  Then the transaction should be rejected
-  And the wallet balance should remain 500.00 INR
-```
+## 🏥 Health Endpoints
 
-These scenarios document both the expected result and the conditions under which a transaction must fail.
-
-### Scenario Outline
-
-```gherkin
-Scenario Outline: Deposit different amounts into a wallet
-  Given a wallet exists with a balance of 500.00 INR
-  When the user deposits <amount> INR
-  Then the wallet balance should be <expectedBalance> INR
-
-  Examples:
-    | amount | expectedBalance |
-    | 50.00  | 550.00          |
-    | 100.00 | 600.00          |
-    | 250.00 | 750.00          |
-```
-
-Cucumber executes this scenario once for each row in the `Examples` table. This avoids duplicating nearly identical scenarios and makes it easy to extend test coverage with new values.
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Checks application health. |
+| `GET /api/health/database` | Checks database connectivity. |
 
 ---
 
@@ -228,7 +219,7 @@ Run these commands from the project root.
 ./gradlew test
 ```
 
-Runs the configured unit tests, controller tests, and Cucumber test suite.
+Runs the configured unit tests, controller tests, integration tests, and Cucumber test suite.
 
 ### Run only Cucumber BDD tests
 
@@ -262,4 +253,38 @@ Runs the Cucumber suite through `RunCucumberTest`.
 
 Cleans previous build outputs before running all tests.
 
+### Build the application
+
+**Windows:**
+
+```powershell
+.\gradlew.bat build
+```
+
+**macOS / Linux:**
+
+```bash
+./gradlew build
+```
+
 ---
+
+## 🚀 Future Enhancements
+
+The following are potential improvements beyond the current project scope:
+
+- Authentication and authorization.
+- PostgreSQL database support.
+- Database migration management.
+- API documentation using OpenAPI/Swagger.
+- Idempotency for financial operations.
+- Docker-based deployment.
+- Monitoring and logging improvements.
+
+---
+
+## 📌 Project Status
+
+The core Digital Wallet API implementation is complete, with wallet management, transactions, transfers, soft deletion, centralized error handling, and automated testing.
+
+The project demonstrates practical Spring Boot development and Behaviour-Driven Development using Cucumber.
